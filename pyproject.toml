@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "support-qa-toolkit"
-version = "0.1.0"
+version = "1.0.0"
 description = "Turn support tickets and application logs into structured bug reports and triage summaries."
 readme = "README.md"
 requires-python = ">=3.11"
