@@ -1,10 +1,47 @@
 # support-qa-toolkit
 
 [![CI](https://github.com/dkupratis-debug/support-qa-toolkit/actions/workflows/ci.yml/badge.svg)](https://github.com/dkupratis-debug/support-qa-toolkit/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/github/license/dkupratis-debug/support-qa-toolkit)](LICENSE)
+
+## What it does
 
 `sqt` turns a pasted support ticket into a structured bug report, and an application log into an error summary a tester can reproduce, using local rules so the same file always produces the same result.
 
-## Example
+The rules are the point. A tester can turn one ticket or one log into a report on the same machine, re-run that same file later, and get the same report again. The package does not use the network, so the paste stays local.
+
+AI coding agents built this toolkit. Dave Kupratis directed the work: he scoped it, reviewed the pull requests, and verified it through tests and CI.
+
+## Demo
+
+![Terminal demo of sqt on the fictional Paperlane samples. sqt ticket2bug samples/tickets/export-hang.txt prints a Markdown bug report titled "Invoice CSV export spins and never downloads" for source ticket SUP-1042, severity High under the rule core_action_blocked, because a core action (export) is paired with a failure (spins). The summary describes the Billing CSV export spinner and a TypeError reading rows. The environment table lists Paperlane 2.4.1, production, macOS 14.6, and Chrome 128. The report then scrolls to the four steps, the expected CSV download, the actual spinner, and an open question asking for a request id. sqt triage samples/logs/api-morning.log then prints a log summary: 12 lines, 8 errors, 1 warning, TimeoutError seven times with one 5-minute spike of 5 errors, and ValidationError once.](docs/demo.gif)
+
+The clip is those two commands on the fictional samples in this repository. It holds on the top of the bug report, scrolls through the rest of that report, then holds on the log summary.
+
+## Quick start
+
+Python 3.11 or newer, from the repository root. `python -m pip install -e .` is enough to get the `sqt` command. The `[dev]` extra adds pytest and ruff. There are no runtime dependencies beyond the Python standard library. On Debian and Ubuntu, `python3 -m venv` needs the `python3-venv` package; Setup has the package name.
+
+The bash commands below were run with Python 3.12.3. The PowerShell block is the same install and the same two sample commands, using the Windows `py` launcher and `Activate.ps1`. If Windows PowerShell refuses the activate script, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` once in that window, then run the activate script again.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e ".[dev]"
+sqt ticket2bug samples/tickets/export-hang.txt
+sqt triage samples/logs/api-morning.log
+```
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e ".[dev]"
+sqt ticket2bug samples/tickets/export-hang.txt
+sqt triage samples/logs/api-morning.log
+```
+
+`python -m sqt` runs either command. Add `--format json` on `triage` for the same analysis as JSON.
+
+## Example output
 
 The samples are fictional. Paperlane is a made-up invoicing app, and the tickets, request ids, and log lines were written for this project.
 
@@ -66,6 +103,39 @@ The spinner never stops. No file is saved. The console shows TypeError reading '
 
 `sqt triage samples/logs/api-morning.log` prints a Markdown summary of that file: 12 lines, 8 errors, 1 warning, a repeated `TimeoutError`, and one 5-minute spike. Add `--format json` for the same analysis as JSON. `python -m sqt` runs either command.
 
+## Tests and CI
+
+With the dev extra installed, from the repository root:
+
+```bash
+ruff check .
+pytest
+```
+
+The same two commands work in PowerShell after the quick start activation.
+
+The suite covers both commands, each severity rule, spike and repeat math, and bad input: an empty ticket, malformed JSON, a JSON value of the wrong type, an empty log, an unrecognized log, JSON lines that do not parse, a missing file, a directory, and a file that is not UTF-8.
+
+GitHub Actions runs those two commands on every push and pull request. The workflow is `.github/workflows/ci.yml`: Ubuntu, Python 3.11, `ruff check .`, then `pytest -q`. The CI badge at the top links to that workflow.
+
+## Tech stack
+
+- Python 3.11+ (`requires-python` in `pyproject.toml`). CI uses 3.11. The bash quick start and the example output above were run with Python 3.12.3
+- Standard library only at runtime (`argparse`, `json`, `re`, `datetime`, `statistics`, `pathlib`)
+- pytest and ruff as the `dev` extra
+- setuptools, with the `sqt` console script pointed at `sqt.cli:main`
+- GitHub Actions in `.github/workflows/ci.yml`: on every push and pull request, Ubuntu, Python 3.11, `ruff check .`, then `pytest -q`
+
+## Limitations
+
+- One ticket or one log goes in, and one report comes out. The tool does not open a directory of files, and it does not follow a request id from a ticket into a log.
+- The package does not use the network, and it does not call a language model. Severity and the log summary are the ordered rules in `src/sqt/severity.py` and `src/sqt/logs.py`.
+- The parser does not read syslog or join multi-line stack traces.
+- A core action and a failure word only have to land within 160 characters, so a long ticket can pair the wrong two words.
+- Steps come only from a steps field or a steps section. They are not inferred from the description.
+- Timestamps without a zone are read as UTC. A type seen in only one bucket is not a spike.
+- A missing path, a directory, an empty file, a file that is not UTF-8, or a file that is not a recognized shape exits 2 and prints one `sqt:` line on stderr.
+
 ## Features
 
 - `sqt ticket2bug FILE [-o PATH]` reads a plain-text ticket or a JSON object and writes a Markdown bug report. A file whose first non-space character is `{` or `[` is JSON. Invalid JSON exits 2.
@@ -126,25 +196,6 @@ python -m pip install -e ".[dev]"
 
 `python -m pip install -e .` is enough to get the `sqt` command. The `[dev]` extra adds pytest and ruff. There are no runtime dependencies beyond the Python standard library.
 
-## Tests
-
-With the dev extra installed, from the repository root:
-
-```bash
-ruff check .
-pytest
-```
-
-The suite covers both commands, each severity rule, spike and repeat math, and bad input: an empty ticket, malformed JSON, a JSON value of the wrong type, an empty log, an unrecognized log, JSON lines that do not parse, a missing file, a directory, and a file that is not UTF-8.
-
-## Tech stack
-
-- Python 3.11+ (`requires-python` in `pyproject.toml`). CI uses 3.11. The setup commands and the example above were run with Python 3.12.3
-- Standard library only at runtime (`argparse`, `json`, `re`, `datetime`, `statistics`, `pathlib`)
-- pytest and ruff as the `dev` extra
-- setuptools, with the `sqt` console script pointed at `sqt.cli:main`
-- GitHub Actions in `.github/workflows/ci.yml`: on every push and pull request, Ubuntu, Python 3.11, `ruff check .`, then `pytest -q`
-
 ## Project layout
 
 ```text
@@ -152,6 +203,7 @@ The suite covers both commands, each severity rule, spike and repeat math, and b
 LICENSE                           MIT
 pyproject.toml                    package metadata and the sqt script
 README.md
+docs/demo.gif                     terminal demo of the sample ticket and log
 samples/logs/api-morning.log      text log, TimeoutError spike
 samples/logs/worker.jsonl         JSON Lines, repeated JobFailed, no spike
 samples/tickets/export-hang.txt   text ticket used in the example above
