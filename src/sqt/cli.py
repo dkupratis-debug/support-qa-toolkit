@@ -97,6 +97,23 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _discard_failed_stdout() -> None:
+    """Avoid retrying a failed process stdout buffer during interpreter shutdown."""
+    if sys.stdout is not sys.__stdout__:
+        # Embedded callers own their replacement streams and their descriptors.
+        return
+    try:
+        descriptor = sys.stdout.fileno()
+    except (AttributeError, OSError, ValueError):
+        return
+    try:
+        with open(os.devnull, "wb") as sink:
+            os.dup2(sink.fileno(), descriptor)
+    except OSError:
+        # Keep the original short output error when cleanup is unavailable.
+        pass
+
+
 def _emit(text: str, output: str | None, *, source: Path) -> None:
     if not text.endswith("\n"):
         text += "\n"
@@ -107,11 +124,13 @@ def _emit(text: str, output: str | None, *, source: Path) -> None:
     if output is None:
         try:
             sys.stdout.write(text)
+            sys.stdout.flush()
         except UnicodeEncodeError as exc:
             raise SqtError(
                 "terminal encoding cannot display this report; use -o for a UTF-8 file"
             ) from exc
         except OSError as exc:
+            _discard_failed_stdout()
             raise SqtError("could not write report to standard output") from exc
         return
     path = Path(output)
