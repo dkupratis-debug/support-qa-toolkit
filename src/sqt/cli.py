@@ -8,7 +8,9 @@ produce a traceback.
 from __future__ import annotations
 
 import argparse
+import os
 import sys
+import tempfile
 from pathlib import Path
 
 from sqt.errors import SqtError
@@ -44,7 +46,7 @@ def main(argv: list[str] | None = None) -> int:
                 text = render_triage_json(report)
             else:
                 text = render_triage_markdown(report)
-        _emit(text, args.output)
+        _emit(text, args.output, source=Path(args.file))
     except SqtError as exc:
         print(f"sqt: {exc}", file=sys.stderr)
         return exc.exit_code
@@ -95,18 +97,47 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _emit(text: str, output: str | None) -> None:
+def _emit(text: str, output: str | None, *, source: Path) -> None:
     if not text.endswith("\n"):
         text += "\n"
+    try:
+        payload = text.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise SqtError("report cannot be encoded as UTF-8; check the input text") from exc
     if output is None:
-        sys.stdout.write(text)
+        try:
+            sys.stdout.write(text)
+        except UnicodeEncodeError as exc:
+            raise SqtError(
+                "terminal encoding cannot display this report; use -o for a UTF-8 file"
+            ) from exc
+        except OSError as exc:
+            raise SqtError("could not write report to standard output") from exc
         return
     path = Path(output)
+    temporary = None
     try:
-        path.write_text(text, encoding="utf-8")
+        if path.resolve() == source.resolve() or (path.exists() and path.samefile(source)):
+            raise SqtError("input and output must be different files")
+        if path.is_symlink():
+            raise SqtError("output must be a regular path, not a symbolic link")
+        # A sibling temporary file keeps replacement on the same filesystem.
+        # Encoding and writing must finish before the existing report is touched.
+        with tempfile.NamedTemporaryFile(
+            mode="wb", prefix=".sqt-", suffix=".tmp", dir=path.parent, delete=False
+        ) as target:
+            temporary = Path(target.name)
+            target.write(payload)
+        os.replace(temporary, path)
     except OSError as exc:
         reason = exc.strerror or "unable to write"
         raise SqtError(f"could not write {path}: {reason}") from exc
+    finally:
+        if temporary is not None:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError as exc:
+                raise SqtError(f"could not remove temporary report {temporary}") from exc
 
 
 if __name__ == "__main__":

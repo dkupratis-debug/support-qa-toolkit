@@ -5,9 +5,7 @@
 
 ## What it does
 
-`sqt` turns a pasted support ticket into a structured bug report, and an application log into an error summary a tester can reproduce, using local rules so the same file always produces the same result.
-
-The rules are the point. A tester can turn one ticket or one log into a report on the same machine, re-run that same file later, and get the same report again. The package does not use the network, so the paste stays local.
+`sqt` turns a saved support ticket into a structured bug report and an application log into an error summary. It uses deterministic local rules and makes no network requests.
 
 AI coding agents built this toolkit. Dave Kupratis directed the work: he scoped it, reviewed the pull requests, and verified it through tests and CI.
 
@@ -19,9 +17,9 @@ The clip is those two commands on the fictional samples in this repository. It h
 
 ## Quick start
 
-Python 3.11 or newer, from the repository root. `python -m pip install -e .` is enough to get the `sqt` command. The `[dev]` extra adds pytest and ruff. There are no runtime dependencies beyond the Python standard library. On Debian and Ubuntu, `python3 -m venv` needs the `python3-venv` package; Setup has the package name.
+Python 3.11 or newer, from the repository root. `python -m pip install -e .` is enough to get the `sqt` command. The `[dev]` extra adds pytest and ruff. There are no runtime dependencies beyond the Python standard library. On Debian and Ubuntu, `python3 -m venv` needs the matching venv package: `python3-venv`, or `python3.12-venv` for Python 3.12 on Ubuntu 24.04. If ensurepip is unavailable, install the package named in that error.
 
-The bash commands below were run with Python 3.12.3. The PowerShell block is the same install and the same two sample commands, using the Windows `py` launcher and `Activate.ps1`. If Windows PowerShell refuses the activate script, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` once in that window, then run the activate script again.
+The bash commands below were run with Python 3.12.3. PowerShell can call the environment's Python directly, without activation or an execution-policy change.
 
 ```bash
 python3 -m venv .venv
@@ -33,13 +31,14 @@ sqt triage samples/logs/api-morning.log
 
 ```powershell
 py -3 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -e ".[dev]"
-sqt ticket2bug samples/tickets/export-hang.txt
-sqt triage samples/logs/api-morning.log
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m sqt ticket2bug samples/tickets/export-hang.txt
+.\.venv\Scripts\python.exe -m sqt triage samples/logs/api-morning.log
 ```
 
 `python -m sqt` runs either command. Add `--format json` on `triage` for the same analysis as JSON.
+
+Use `-o report.md` to save a report. Input and output must be different files, including aliases; symbolic-link outputs are rejected. The complete UTF-8 report is written to a temporary file beside the destination, then replaces an existing regular report only after writing succeeds. Encoding or replacement failures return 2 and preserve the existing report. This replaces the file itself; it does not preserve file-specific permissions, ACLs or other metadata. [File-safety tests](tests/test_file_safety.py) cover these boundaries.
 
 ## Example output
 
@@ -112,7 +111,7 @@ ruff check .
 pytest
 ```
 
-The same two commands work in PowerShell after the quick start activation.
+In PowerShell, use `.\.venv\Scripts\python.exe -m ruff check .` and `.\.venv\Scripts\python.exe -m pytest -q`.
 
 The suite covers both commands, each severity rule, spike and repeat math, and bad input: an empty ticket, malformed JSON, a JSON value of the wrong type, an empty log, an unrecognized log, JSON lines that do not parse, a missing file, a directory, and a file that is not UTF-8.
 
@@ -124,7 +123,6 @@ GitHub Actions runs those two commands on every push and pull request. The workf
 - Standard library only at runtime (`argparse`, `json`, `re`, `datetime`, `statistics`, `pathlib`)
 - pytest and ruff as the `dev` extra
 - setuptools, with the `sqt` console script pointed at `sqt.cli:main`
-- GitHub Actions in `.github/workflows/ci.yml`: on every push and pull request, Ubuntu, Python 3.11, `ruff check .`, then `pytest -q`
 
 ## Limitations
 
@@ -174,27 +172,15 @@ GitHub Actions runs those two commands on every push and pull request. The workf
 {"ts": "2026-03-14T11:00:05Z", "level": "ERROR", "error_type": "JobFailed", "message": "export job 441 failed"}
 ```
 
-The level is the token after the timestamp, or the JSON `level`, `severity`, or `lvl`. `ERROR`, `FATAL`, and `CRITICAL` are errors. `WARN` and `WARNING` are warnings. Other levels are counted as parsed context. Blank lines are ignored. A line that does not match is skipped and listed. If the file is non-empty and nothing matches, the command exits 2.
+The level is the token after the timestamp, or the JSON `level`, `severity`, or `lvl`. `ERROR`, `FATAL`, and `CRITICAL` are errors. `WARN` and `WARNING` are warnings. Other levels are counted as parsed context. Blank lines are ignored. A line that does not match, including JSON beyond the parser's number or nesting limits, is skipped and listed. If the file is non-empty and nothing matches, the command exits 2.
 
 Error type, first match wins: an `error_type` or `exception` field, then an exception class such as `TimeoutError`, then an HTTP 5xx status (`HTTP_502`), then the message with numbers and UUIDs replaced by `#`.
 
 Timestamps without a zone are read as UTC. Spike buckets are 5 minutes, per error type. A spike needs at least 3 events in the bucket and a count at least 3× the median of that type's non-empty buckets. A type seen in only one bucket is not a spike. The same type on at least 3 lines anywhere in the file is a repeated issue.
 
+An invalid timestamp or an offset that falls outside Python's UTC date range keeps the event in the error counts, with an untimed-event note; it is excluded from time windows and spike buckets. [Parser-boundary tests](tests/test_parse_boundaries.py) cover range recovery and rejected JSON numbers.
+
 The parser does not read syslog or join multi-line stack traces. A core action and a failure word only have to land within 160 characters, so a long ticket can pair the wrong two words. One ticket or one log goes in, and one report comes out.
-
-## Setup
-
-Python 3.11 or newer. On Debian and Ubuntu, `python3 -m venv` needs the `python3-venv` package. If the command says ensurepip is unavailable, install the package named in that message. With Python 3.12 on Ubuntu 24.04, that package is `python3.12-venv`.
-
-From the repository root:
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -e ".[dev]"
-```
-
-`python -m pip install -e .` is enough to get the `sqt` command. The `[dev]` extra adds pytest and ruff. There are no runtime dependencies beyond the Python standard library.
 
 ## Project layout
 
