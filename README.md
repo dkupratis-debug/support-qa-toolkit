@@ -138,7 +138,7 @@ GitHub Actions runs those two commands on every push and pull request. The workf
 
 - `sqt ticket2bug FILE [-o PATH]` reads a plain-text ticket or a JSON object and writes a Markdown bug report. A file whose first non-space character is `{` or `[` is JSON. Invalid JSON exits 2.
 - `sqt triage FILE [--format markdown|json] [-o PATH]` reads a text log or JSON Lines and writes Markdown (the default) or JSON. It counts errors and warnings, groups errors by type, and flags spikes and repeats.
-- Omit `-o` to write to stdout. Exit status is 0 when a report is written. It is 2 when the path is missing, a directory, empty, not UTF-8, or not a recognized shape. Those cases print one `sqt:` line on stderr.
+- Omit `-o` to write to stdout. Exit status is 0 when a report is written and flushed. It is 2 for an invalid input or a failed output write, including a closed pipe; those cases print one short `sqt:` line on stderr. File output with `-o` does not require an open stdout pipe.
 - Severity is the first matching rule in `src/sqt/severity.py`. The report names the rule and gives a one-line rationale. Content rules outrank the priority written on the ticket.
 - Steps come only from a steps field or a steps section. A description paragraph stays a description. Missing product, version, environment, steps, expected result, actual result, frequency, role, time, or a request id becomes an open question. Free text can already answer frequency, role, time, or request id, so a labeled field is not the only way those questions clear.
 - Text labels and JSON field aliases live in `src/sqt/tickets.py`.
