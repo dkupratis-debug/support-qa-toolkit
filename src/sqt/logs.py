@@ -280,11 +280,11 @@ def parse_timestamp(value: str) -> datetime | None:
     text = re.sub(r"([+-]\d{2})(\d{2})$", r"\1:\2", text)
     try:
         parsed = datetime.fromisoformat(text)
-    except ValueError:
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=UTC)
+        return parsed.astimezone(UTC)
+    except (ValueError, OverflowError):
         return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=UTC)
-    return parsed.astimezone(UTC)
 
 
 def normalize_message(message: str) -> str:
@@ -385,7 +385,7 @@ def _notes(parsed: ParseResult, errors: list[LogEvent], spikes: list[Spike]) -> 
 def _parse_json_line(line_no: int, stripped: str, raw: str) -> LogEvent | None:
     try:
         data = json.loads(stripped)
-    except json.JSONDecodeError:
+    except (ValueError, RecursionError):
         return None
     if not isinstance(data, dict):
         return None
@@ -423,13 +423,13 @@ def _unrecognized_message(filename: str, text: str) -> str:
         for line in nonempty:
             try:
                 json.loads(line)
-            except json.JSONDecodeError:
+            except (ValueError, RecursionError):
                 invalid = True
                 break
         if invalid:
             return (
                 f"no recognized log lines in {filename!r}. "
-                "The lines look like JSON but are not valid."
+                "The lines look like JSON but are not valid or exceed parser limits."
             )
         return (
             f"no recognized log lines in {filename!r}. "

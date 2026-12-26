@@ -174,6 +174,8 @@ def parse_json_ticket(text: str) -> Ticket:
         raise SqtError(
             f"ticket looks like JSON but is not valid: {exc.msg} (line {exc.lineno})"
         ) from exc
+    except (ValueError, RecursionError) as exc:
+        raise SqtError("ticket JSON exceeds the parser's number or nesting limits") from exc
     if isinstance(data, list):
         raise SqtError("ticket JSON must be an object, got a list")
     if not isinstance(data, dict):
