@@ -193,12 +193,20 @@ def triage_file(path: Path) -> TriageReport:
     return summarize(parsed)
 
 
+def _log_lines(text: str) -> list[str]:
+    """Split physical records without breaking Unicode text inside JSON strings."""
+    lines = re.split(r"\r\n|\r|\n", text)
+    if lines[-1] == "":
+        lines.pop()
+    return lines
+
+
 def parse_log(text: str, filename: str = "<log>") -> ParseResult:
     events: list[LogEvent] = []
     unrecognized: list[int] = []
     total = 0
     blank = 0
-    for line_no, line in enumerate(text.splitlines(), start=1):
+    for line_no, line in enumerate(_log_lines(text), start=1):
         total += 1
         if not line.strip():
             blank += 1
@@ -417,7 +425,7 @@ def _parse_json_line(line_no: int, stripped: str, raw: str) -> LogEvent | None:
 
 
 def _unrecognized_message(filename: str, text: str) -> str:
-    nonempty = [line.strip() for line in text.splitlines() if line.strip()]
+    nonempty = [line.strip() for line in _log_lines(text) if line.strip()]
     if nonempty and all(line.startswith("{") for line in nonempty):
         invalid = False
         for line in nonempty:
