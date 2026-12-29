@@ -172,6 +172,8 @@ GitHub Actions runs those two commands on every push and pull request. The workf
 {"ts": "2026-03-14T11:00:05Z", "level": "ERROR", "error_type": "JobFailed", "message": "export job 441 failed"}
 ```
 
+Records are separated by LF, CRLF, or CR line endings. Unicode separators inside JSON strings remain part of the record, so they do not drop errors or shift reported line numbers.
+
 The level is the token after the timestamp, or the JSON `level`, `severity`, or `lvl`. `ERROR`, `FATAL`, and `CRITICAL` are errors. `WARN` and `WARNING` are warnings. Other levels are counted as parsed context. Blank lines are ignored. A line that does not match, including JSON beyond the parser's number or nesting limits, is skipped and listed. If the file is non-empty and nothing matches, the command exits 2.
 
 Error type, first match wins: an `error_type` or `exception` field, then an exception class such as `TimeoutError`, then an HTTP 5xx status (`HTTP_502`), then the message with numbers and UUIDs replaced by `#`.
